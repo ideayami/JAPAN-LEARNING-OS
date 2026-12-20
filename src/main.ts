@@ -328,7 +328,7 @@ async function renderRegions(): Promise<void> {
     return;
   }
   status.textContent = `出典：${data.source}（${data.sourceUrl}）／取得日：${data.fetchedAt}／利用条件：${data.license}／確認日：2026-12-20／確認状態：公式情報で確認`;
-  const wanted = ['小学校数', '中学校数', '高等学校数', '大学数', '図書館数'];
+  const wanted = ['幼稚園数', '小学校数', '中学校数', '高等学校数', '大学数', '図書館数', '公民館数'];
   const draw = () => {
     list.replaceChildren();
     const q = search.value.trim();
@@ -378,7 +378,7 @@ interface StatsData { source: string; sourceUrl: string; fetchedAt: string; lice
 
 async function renderData(): Promise<void> {
   const page = el('section', '');
-  page.append(el('h1', '', '実データ（公式統計）'), el('p', 'lead', '公式統計の実データを都道府県別・年次で表示します。値がない年・地域は「データなし」と表示し、0とは扱いません。'));
+  page.append(el('h1', '', '実データ（公式統計）'), el('p', 'lead', '学校数・児童生徒学生数・教員数・進学率・図書館・公民館・博物館などの公式統計を都道府県別・年次で表示します。値がない年・地域は「データなし」と表示し、0とは扱いません。教材本体は転載せず、公式ページへの案内にとどめます。'));
   const status = el('p', '', 'データを読み込んでいます…');
   page.append(status);
   root.replaceChildren(page);
