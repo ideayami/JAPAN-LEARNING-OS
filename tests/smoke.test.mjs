@@ -18,12 +18,13 @@ test('公開サイトにGit情報がない', () => {
   assert.doesNotMatch(main, /github/i);
 });
 
-test('実データが63指標以上ある', () => {
+test('実データが70指標以上ある', () => {
   const data = JSON.parse(readFileSync(new URL('../public/data/stats.json', import.meta.url), 'utf8'));
-  assert.ok(data.indicators.length >= 63);
+  assert.ok(data.indicators.length >= 70);
   assert.equal(data.fetchedAt, '2026-12-21');
   const total = data.indicators.reduce((sum, ind) => sum + ind.rows.flat().filter((v) => v !== null).length, 0);
-  assert.ok(total >= 73000);
+  assert.ok(total >= 77620);
+  assert.ok(data.indicators.some((i) => i.name === '認定こども園数'));
 });
 
 test('検索・進捗・CSVの改善がある', () => {
@@ -31,4 +32,6 @@ test('検索・進捗・CSVの改善がある', () => {
   assert.match(main, /前年との差/);
   assert.match(main, /週間学習時間の目安/);
   assert.match(main, /資格・訓練の種類や内容で検索/);
+  assert.match(main, /指標名で検索/);
+  assert.match(main, /値の小さい順/);
 });

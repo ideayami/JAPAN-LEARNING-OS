@@ -357,7 +357,7 @@ async function renderRegions(): Promise<void> {
     return;
   }
   status.textContent = `出典：${data.source}（${data.sourceUrl}）／取得日：${data.fetchedAt}／利用条件：${data.license}／確認日：2026-12-20／確認状態：公式情報で確認`;
-  const wanted = ['幼稚園数', '小学校数', '中学校数', '高等学校数', '大学数', '図書館数', '公民館数'];
+  const wanted = ['幼稚園数', '認定こども園数', '小学校数', '中学校数', '高等学校数', '大学数', '図書館数', '公民館数', '青少年教育施設数'];
   const draw = () => {
     list.replaceChildren();
     const q = search.value.trim();
@@ -422,13 +422,37 @@ async function renderData(): Promise<void> {
   }
   const total = data.indicators.reduce((sum, ind) => sum + ind.rows.flat().filter((v) => v !== null).length, 0);
   status.textContent = `出典：${data.source}（${data.sourceUrl}）／取得日：${data.fetchedAt}／利用条件：${data.license}／収録：${data.indicators.length}指標・${total.toLocaleString()}件。${data.note}`;
+  const indSearch = el('input', 'input');
+  indSearch.placeholder = '指標名で検索（例：図書館、進学率、認定こども園）';
+  indSearch.setAttribute('aria-label', '指標名で検索');
   const indSelect = el('select', 'input');
   indSelect.setAttribute('aria-label', '指標を選択');
-  data.indicators.forEach((ind, i) => {
-    const opt = el('option', '', `${ind.name}（${ind.unit}）`);
-    opt.value = String(i);
-    indSelect.append(opt);
-  });
+  const fillIndicators = (): void => {
+    const q = indSearch.value.trim();
+    const current = indSelect.value;
+    indSelect.replaceChildren();
+    data.indicators.forEach((ind, i) => {
+      if (q && !ind.name.includes(q) && !ind.stat.includes(q)) return;
+      const opt = el('option', '', `${ind.name}（${ind.unit}）`);
+      opt.value = String(i);
+      indSelect.append(opt);
+    });
+    if (!indSelect.children.length) {
+      const opt = el('option', '', '該当する指標がありません');
+      opt.value = '0';
+      indSelect.append(opt);
+    } else if ([...indSelect.options].some((o) => o.value === current)) {
+      indSelect.value = current;
+    }
+  };
+  fillIndicators();
+  const sortSelect = el('select', 'input');
+  sortSelect.setAttribute('aria-label', '最新値の並び順');
+  for (const [value, label] of [['desc', '値の大きい順'], ['asc', '値の小さい順'], ['pref', '都道府県順']] as const) {
+    const opt = el('option', '', label);
+    opt.value = value;
+    sortSelect.append(opt);
+  }
   const prefSelect = el('select', 'input');
   prefSelect.setAttribute('aria-label', '都道府県を選択');
   data.prefectures.forEach((pref, i) => {
@@ -440,7 +464,7 @@ async function renderData(): Promise<void> {
   search.placeholder = '都道府県名で絞り込み';
   search.setAttribute('aria-label', '都道府県名で絞り込み');
   const controls = el('div', 'row');
-  controls.append(indSelect, prefSelect, search);
+  controls.append(indSearch, indSelect, prefSelect, search, sortSelect);
   const meta = el('p', 'meta');
   const summary = el('p', '');
   const csvButton = el('button', 'button secondary', '表示中の最新値をCSVでダウンロード（出典付き）');
@@ -458,8 +482,9 @@ async function renderData(): Promise<void> {
       let year: number | null = null;
       (ind.rows[i] ?? []).forEach((v, j) => { if (v !== null) { value = v; year = ind.years[j] ?? null; } });
       return { pref, value, year };
-    }).filter((r) => !q || r.pref.includes(q))
-      .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
+    }).filter((r) => !q || r.pref.includes(q));
+    if (sortSelect.value === 'desc') latest.sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
+    else if (sortSelect.value === 'asc') latest.sort((a, b) => (a.value ?? Infinity) - (b.value ?? Infinity));
     const vals: number[] = latest.flatMap((r) => (r.value === null ? [] : [r.value]));
     summary.textContent = vals.length
       ? `要約（表示中の都道府県の最新値）：最大 ${Math.max(...vals).toLocaleString()}${ind.unit}／最小 ${Math.min(...vals).toLocaleString()}${ind.unit}／平均 ${(vals.reduce((a, b) => a + b, 0) / vals.length).toLocaleString(undefined, { maximumFractionDigits: 1 })}${ind.unit}（${vals.length}都道府県）`
@@ -505,9 +530,11 @@ async function renderData(): Promise<void> {
     });
     seriesWrap.replaceChildren(stable);
   };
+  indSearch.addEventListener('input', () => { fillIndicators(); draw(); });
   indSelect.addEventListener('change', draw);
   prefSelect.addEventListener('change', draw);
   search.addEventListener('input', draw);
+  sortSelect.addEventListener('change', draw);
   draw();
 }
 

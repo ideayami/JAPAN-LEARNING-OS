@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "AI自動開発工場：アイデアから企画・設計・開発・テスト・公開までを一元管理する自動開発プラットフォーム",
+  "description": "JAPAN LEARNING OS：日本全国の学習・教育・資格・職業訓練情報と公式教育統計を扱う完全無料プラットフォーム",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
