@@ -215,18 +215,20 @@ function renderSearch(): void {
   search.placeholder = '学習ジャンル・テーマで検索';
   search.setAttribute('aria-label', '学習ジャンル・テーマで検索');
   const list = el('div', 'card-grid');
+  const count = el('p', 'meta');
   const draw = () => {
     list.replaceChildren();
     const q = search.value.trim();
-    for (const category of CATEGORIES.filter((c) => !q || c.includes(q) || (CATEGORY_INFO[c]?.overview.includes(q) ?? false))) {
+    for (const category of CATEGORIES.filter((c) => !q || c.includes(q) || (CATEGORY_INFO[c]?.overview.includes(q) ?? false) || (CATEGORY_INFO[c]?.confirmed.includes(q) ?? false))) {
       const info = CATEGORY_INFO[category];
       if (info) list.append(infoCard(category, info));
     }
+    count.textContent = `${list.children.length}件の学習分野を表示しています（全${CATEGORIES.length}分野）`;
     if (!list.children.length) list.append(el('p', '', '該当する学習分野がありません。'));
   };
   search.addEventListener('input', draw);
   draw();
-  page.append(search, list, sourceCards());
+  page.append(search, count, list, sourceCards());
   root.replaceChildren(page);
 }
 
@@ -249,8 +251,23 @@ function renderRoadmap(): void {
   const key = 'japan-learning-os:goals';
   let items = loadGoals();
   const card = el('div', 'card');
+  const summary = el('p', 'meta');
+  const exportButton = el('button', 'button secondary', '目標をJSONで書き出す（このブラウザ内）');
+  exportButton.type = 'button';
+  exportButton.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = el('a', '');
+    a.href = url; a.download = 'japan-learning-os-goals.json'; a.click();
+    URL.revokeObjectURL(url);
+  });
   const draw = () => {
     card.replaceChildren();
+    const doneCount = items.filter((x) => x.done).length;
+    const weekly = items.filter((x) => !x.done).reduce((sum, x) => sum + (Number(x.minutes) || 0) * 7, 0);
+    summary.textContent = items.length
+      ? `目標${items.length}件中${doneCount}件完了（${Math.round((doneCount / items.length) * 100)}％）／未完了目標の週間学習時間の目安：${weekly.toLocaleString()}分`
+      : '学習目標はまだありません。下のフォームから登録できます。';
     if (!items.length) card.append(el('p', '', '学習目標はまだありません。'));
     for (const item of items) {
       const row = el('div', 'row task-row');
@@ -290,7 +307,7 @@ function renderRoadmap(): void {
     draw();
     form.reset();
   });
-  page.append(card, form);
+  page.append(summary, exportButton, card, form);
   root.replaceChildren(page);
 }
 
@@ -298,12 +315,24 @@ function renderCertifications(): void {
   const page = el('section', '');
   page.append(el('h1', '', '資格・検定・職業訓練情報'), notice(),
     el('p', '', '資格・訓練の種類ごとに、公式情報で確認した概要と出典・公式リンクを表示します。最新の試験日程・受験料・受験資格は公式ページで確認してください。合格を保証するものではありません。'));
+  const search = el('input', 'input');
+  search.placeholder = '資格・訓練の種類や内容で検索（例：IT、簿記、訓練）';
+  search.setAttribute('aria-label', '資格・訓練を検索');
+  const count = el('p', 'meta');
   const grid = el('div', 'card-grid');
-  for (const type of Object.keys(CERT_INFO)) {
-    const info = CERT_INFO[type];
-    if (info) grid.append(infoCard(type, info));
-  }
-  page.append(grid, sourceCards());
+  const draw = () => {
+    grid.replaceChildren();
+    const q = search.value.trim();
+    for (const type of Object.keys(CERT_INFO)) {
+      const info = CERT_INFO[type];
+      if (info && (!q || type.includes(q) || info.overview.includes(q) || info.confirmed.includes(q))) grid.append(infoCard(type, info));
+    }
+    count.textContent = `${grid.children.length}件を表示しています（全${Object.keys(CERT_INFO).length}種類）`;
+    if (!grid.children.length) grid.append(el('p', '', '該当する資格・訓練がありません。'));
+  };
+  search.addEventListener('input', draw);
+  draw();
+  page.append(search, count, grid, sourceCards());
   root.replaceChildren(page);
 }
 
@@ -413,9 +442,12 @@ async function renderData(): Promise<void> {
   const controls = el('div', 'row');
   controls.append(indSelect, prefSelect, search);
   const meta = el('p', 'meta');
+  const summary = el('p', '');
+  const csvButton = el('button', 'button secondary', '表示中の最新値をCSVでダウンロード（出典付き）');
+  csvButton.type = 'button';
   const latestWrap = el('div', 'table-wrap');
   const seriesWrap = el('div', 'table-wrap');
-  page.append(controls, meta, el('h2', '', '最新値（都道府県別）'), latestWrap, el('h2', '', '推移（選択した都道府県）'), seriesWrap);
+  page.append(controls, meta, summary, csvButton, el('h2', '', '最新値（都道府県別）'), latestWrap, el('h2', '', '推移（選択した都道府県）'), seriesWrap);
   const fmt = (v: number | null): string => (v === null ? 'データなし' : v.toLocaleString());
   const draw = (): void => {
     const ind = data.indicators[Number(indSelect.value)] ?? data.indicators[0]!;
@@ -428,6 +460,24 @@ async function renderData(): Promise<void> {
       return { pref, value, year };
     }).filter((r) => !q || r.pref.includes(q))
       .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
+    const vals: number[] = latest.flatMap((r) => (r.value === null ? [] : [r.value]));
+    summary.textContent = vals.length
+      ? `要約（表示中の都道府県の最新値）：最大 ${Math.max(...vals).toLocaleString()}${ind.unit}／最小 ${Math.min(...vals).toLocaleString()}${ind.unit}／平均 ${(vals.reduce((a, b) => a + b, 0) / vals.length).toLocaleString(undefined, { maximumFractionDigits: 1 })}${ind.unit}（${vals.length}都道府県）`
+      : '要約：表示できる最新値がありません。';
+    csvButton.onclick = () => {
+      const esc = (v: string) => `"${v.replaceAll('"', '""')}"`;
+      const lines = [
+        `# 出典：${data.source}（${data.sourceUrl}）／取得日：${data.fetchedAt}／利用条件：${data.license}`,
+        `# 指標：${ind.name}／単位：${ind.unit}／出典統計：${ind.stat}／系列コード：${ind.code}`,
+        ['都道府県', `最新値（${ind.unit}）`, '対象年'].map(esc).join(','),
+        ...latest.map((r) => [r.pref, r.value === null ? 'データなし' : String(r.value), r.year === null ? 'データなし' : String(r.year)].map(esc).join(',')),
+      ];
+      const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = el('a', '');
+      a.href = url; a.download = `japan-learning-os-${ind.code}.csv`; a.click();
+      URL.revokeObjectURL(url);
+    };
     const table = el('table', 'data-table');
     const head = el('tr', '');
     ['都道府県', `最新値（${ind.unit}）`, '対象年'].forEach((h) => head.append(el('th', '', h)));
@@ -441,11 +491,16 @@ async function renderData(): Promise<void> {
     const pi = Number(prefSelect.value);
     const stable = el('table', 'data-table');
     const shead = el('tr', '');
-    shead.append(el('th', '', '年'), el('th', '', `${data.prefectures[pi]}（${ind.unit}）`));
+    shead.append(el('th', '', '年'), el('th', '', `${data.prefectures[pi]}（${ind.unit}）`), el('th', '', '前年との差'));
     stable.append(shead);
     ind.years.forEach((year, j) => {
       const tr = el('tr', '');
-      tr.append(el('td', '', `${year}年`), el('td', '', fmt(ind.rows[pi]?.[j] ?? null)));
+      const cur = ind.rows[pi]?.[j] ?? null;
+      const prev = j > 0 ? (ind.rows[pi]?.[j - 1] ?? null) : null;
+      const diff = cur !== null && prev !== null && ind.years[j]! - ind.years[j - 1]! === 1
+        ? `${cur - prev > 0 ? '+' : ''}${(cur - prev).toLocaleString()}`
+        : 'データなし';
+      tr.append(el('td', '', `${year}年`), el('td', '', fmt(cur)), el('td', '', diff));
       stable.append(tr);
     });
     seriesWrap.replaceChildren(stable);
