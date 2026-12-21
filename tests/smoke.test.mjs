@@ -18,10 +18,17 @@ test('公開サイトにGit情報がない', () => {
   assert.doesNotMatch(main, /github/i);
 });
 
-test('実データが39指標以上ある', () => {
+test('実データが63指標以上ある', () => {
   const data = JSON.parse(readFileSync(new URL('../public/data/stats.json', import.meta.url), 'utf8'));
-  assert.ok(data.indicators.length >= 39);
-  assert.equal(data.fetchedAt, '2026-12-20');
+  assert.ok(data.indicators.length >= 63);
+  assert.equal(data.fetchedAt, '2026-12-21');
   const total = data.indicators.reduce((sum, ind) => sum + ind.rows.flat().filter((v) => v !== null).length, 0);
-  assert.ok(total >= 46000);
+  assert.ok(total >= 73000);
+});
+
+test('検索・進捗・CSVの改善がある', () => {
+  assert.match(main, /CSVでダウンロード/);
+  assert.match(main, /前年との差/);
+  assert.match(main, /週間学習時間の目安/);
+  assert.match(main, /資格・訓練の種類や内容で検索/);
 });
