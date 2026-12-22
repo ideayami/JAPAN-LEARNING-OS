@@ -18,13 +18,22 @@ test('公開サイトにGit情報がない', () => {
   assert.doesNotMatch(main, /github/i);
 });
 
-test('実データが93指標以上ある', () => {
+test('実データが115指標以上ある', () => {
   const data = JSON.parse(readFileSync(new URL('../public/data/stats.json', import.meta.url), 'utf8'));
-  assert.ok(data.indicators.length >= 93);
-  assert.equal(data.fetchedAt, '2026-12-22');
+  assert.ok(data.indicators.length >= 115);
+  assert.equal(data.fetchedAt, '2026-12-23');
   const total = data.indicators.reduce((sum, ind) => sum + ind.rows.flat().filter((v) => v !== null).length, 0);
-  assert.ok(total >= 105397);
-  assert.ok(data.indicators.some((i) => i.name === '高等学校卒業者のうち大学進学者数'));
+  assert.ok(total >= 125325);
+  assert.ok(data.indicators.some((i) => i.name === 'デジタル教科書の整備率（高等学校）'));
+  assert.ok(data.indicators.some((i) => i.name === '大学学生数（公立）'));
+});
+
+test('料金絞り込み・連続記録・平均比較の改善がある', () => {
+  assert.match(main, /料金：無料で学べるものを含む/);
+  assert.match(main, /料金：無料で受けられるものを含む/);
+  assert.match(main, /連続記録：/);
+  assert.match(main, /直近30日間の合計/);
+  assert.match(main, /表示中の平均との差/);
 });
 
 test('検索・進捗・CSVの改善がある', () => {
