@@ -241,12 +241,19 @@ function renderSearch(): void {
   const search = el('input', 'input');
   search.placeholder = '学習ジャンル・テーマで検索';
   search.setAttribute('aria-label', '学習ジャンル・テーマで検索');
+  const feeFilter = el('select', 'input');
+  feeFilter.setAttribute('aria-label', '料金で絞り込み');
+  for (const [value, label] of [['all', '料金：すべて'], ['free', '料金：無料で学べるものを含む']] as const) {
+    const opt = el('option', '', label);
+    opt.value = value;
+    feeFilter.append(opt);
+  }
   const list = el('div', 'card-grid');
   const count = el('p', 'meta');
   const draw = () => {
     list.replaceChildren();
     const q = search.value.trim();
-    for (const category of CATEGORIES.filter((c) => !q || c.includes(q) || (CATEGORY_INFO[c]?.overview.includes(q) ?? false) || (CATEGORY_INFO[c]?.confirmed.includes(q) ?? false))) {
+    for (const category of CATEGORIES.filter((c) => (!q || c.includes(q) || (CATEGORY_INFO[c]?.overview.includes(q) ?? false) || (CATEGORY_INFO[c]?.confirmed.includes(q) ?? false)) && (feeFilter.value !== 'free' || (CARD_META[c]?.fee.includes('無料') ?? false)))) {
       const info = CATEGORY_INFO[category];
       if (info) list.append(infoCard(category, info));
     }
@@ -254,8 +261,9 @@ function renderSearch(): void {
     if (!list.children.length) list.append(el('p', '', '該当する学習分野がありません。'));
   };
   search.addEventListener('input', draw);
+  feeFilter.addEventListener('change', draw);
   draw();
-  page.append(search, count, list, sourceCards());
+  page.append(search, feeFilter, count, list, sourceCards());
   root.replaceChildren(page);
 }
 
@@ -350,8 +358,15 @@ function renderRoadmap(): void {
     const dayKey = (d: Date) => d.toLocaleDateString('sv-SE');
     const weekAgo = new Date(today); weekAgo.setDate(weekAgo.getDate() - 6);
     const weekTotal = logs.filter((x) => x.date >= dayKey(weekAgo) && x.date <= dayKey(today)).reduce((sum, x) => sum + x.minutes, 0);
+    const monthAgo = new Date(today); monthAgo.setDate(monthAgo.getDate() - 29);
+    const monthTotal = logs.filter((x) => x.date >= dayKey(monthAgo) && x.date <= dayKey(today)).reduce((sum, x) => sum + x.minutes, 0);
     const todayTotal = logs.filter((x) => x.date === dayKey(today)).reduce((sum, x) => sum + x.minutes, 0);
-    logCard.append(el('p', 'meta', `今日の学習時間：${todayTotal.toLocaleString()}分／直近7日間の合計：${weekTotal.toLocaleString()}分／記録${logs.length}件。学習記録は同意なしに公開されません。`));
+    const loggedDays = new Set(logs.map((x) => x.date));
+    let streak = 0;
+    const cursor = new Date(today);
+    if (!loggedDays.has(dayKey(cursor))) cursor.setDate(cursor.getDate() - 1);
+    while (loggedDays.has(dayKey(cursor))) { streak += 1; cursor.setDate(cursor.getDate() - 1); }
+    logCard.append(el('p', 'meta', `今日の学習時間：${todayTotal.toLocaleString()}分／直近7日間の合計：${weekTotal.toLocaleString()}分／直近30日間の合計：${monthTotal.toLocaleString()}分／連続記録：${streak}日／記録${logs.length}件。学習記録は同意なしに公開されません。`));
     if (!logs.length) logCard.append(el('p', '', '学習記録はまだありません。'));
     for (const log of [...logs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 14)) {
       const row = el('div', 'row task-row');
@@ -395,6 +410,13 @@ function renderCertifications(): void {
   const search = el('input', 'input');
   search.placeholder = '資格・訓練の種類や内容で検索（例：IT、簿記、訓練）';
   search.setAttribute('aria-label', '資格・訓練を検索');
+  const feeFilter = el('select', 'input');
+  feeFilter.setAttribute('aria-label', '料金で絞り込み');
+  for (const [value, label] of [['all', '料金：すべて'], ['free', '料金：無料で受けられるものを含む']] as const) {
+    const opt = el('option', '', label);
+    opt.value = value;
+    feeFilter.append(opt);
+  }
   const count = el('p', 'meta');
   const grid = el('div', 'card-grid');
   const draw = () => {
@@ -402,14 +424,15 @@ function renderCertifications(): void {
     const q = search.value.trim();
     for (const type of Object.keys(CERT_INFO)) {
       const info = CERT_INFO[type];
-      if (info && (!q || type.includes(q) || info.overview.includes(q) || info.confirmed.includes(q))) grid.append(infoCard(type, info));
+      if (info && (!q || type.includes(q) || info.overview.includes(q) || info.confirmed.includes(q)) && (feeFilter.value !== 'free' || (CARD_META[type]?.fee.includes('無料') ?? false))) grid.append(infoCard(type, info));
     }
     count.textContent = `${grid.children.length}件を表示しています（全${Object.keys(CERT_INFO).length}種類）`;
     if (!grid.children.length) grid.append(el('p', '', '該当する資格・訓練がありません。'));
   };
   search.addEventListener('input', draw);
+  feeFilter.addEventListener('change', draw);
   draw();
-  page.append(search, count, grid, sourceCards());
+  page.append(search, feeFilter, count, grid, sourceCards());
   root.replaceChildren(page);
 }
 
@@ -563,8 +586,16 @@ async function renderData(): Promise<void> {
     if (sortSelect.value === 'desc') latest.sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
     else if (sortSelect.value === 'asc') latest.sort((a, b) => (a.value ?? Infinity) - (b.value ?? Infinity));
     const vals: number[] = latest.flatMap((r) => (r.value === null ? [] : [r.value]));
-    summary.textContent = vals.length
-      ? `要約（表示中の都道府県の最新値）：最大 ${Math.max(...vals).toLocaleString()}${ind.unit}／最小 ${Math.min(...vals).toLocaleString()}${ind.unit}／平均 ${(vals.reduce((a, b) => a + b, 0) / vals.length).toLocaleString(undefined, { maximumFractionDigits: 1 })}${ind.unit}（${vals.length}都道府県）`
+    const selectedPref = data.prefectures[Number(prefSelect.value)] ?? '';
+    let selectedValue: number | null = null;
+    let selectedYear: number | null = null;
+    (ind.rows[Number(prefSelect.value)] ?? []).forEach((v, j) => { if (v !== null) { selectedValue = v; selectedYear = ind.years[j] ?? null; } });
+    const average: number | null = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    summary.textContent = vals.length && average !== null
+      ? `要約（表示中の都道府県の最新値）：最大 ${Math.max(...vals).toLocaleString()}${ind.unit}／最小 ${Math.min(...vals).toLocaleString()}${ind.unit}／平均 ${average.toLocaleString(undefined, { maximumFractionDigits: 1 })}${ind.unit}（${vals.length}都道府県）`
+        + (selectedValue !== null
+          ? `／${selectedPref}：${(selectedValue as number).toLocaleString()}${ind.unit}（${selectedYear}年、表示中の平均との差 ${(selectedValue as number) - average > 0 ? '+' : ''}${((selectedValue as number) - average).toLocaleString(undefined, { maximumFractionDigits: 1 })}${ind.unit}）`
+          : `／${selectedPref}：データなし`)
       : '要約：表示できる最新値がありません。';
     csvButton.onclick = () => {
       const esc = (v: string) => `"${v.replaceAll('"', '""')}"`;
