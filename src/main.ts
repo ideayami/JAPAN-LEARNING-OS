@@ -112,15 +112,42 @@ const CERT_INFO: Record<string, InfoCard> = {
   },
 };
 
+
+// 教材・講座ごとに提供元・料金・対象者を表示する（金額などは公式ページ確認を促し、推測しない）
+const CARD_META: Record<string, { provider: string; fee: string; target: string }> = {
+  '基礎教育': { provider: '文部科学省', fee: '公立学校の授業料等は法令・自治体により異なります（公式ページで確認）', target: '小学生・中学生・高校生など' },
+  '大学・専門教育': { provider: '放送大学学園', fee: '有料（授業料等の金額は公式ページで確認）', target: '学び直しを希望する人（履修区分ごとに条件あり）' },
+  'IT・デジタル': { provider: '経済産業省・IPA', fee: '無料の講座と有料の講座があり、講座ごとに異なります', target: 'デジタルスキルを学びたい社会人など' },
+  'ビジネス・仕事': { provider: '厚生労働省（指定講座の実施機関）', fee: '講座ごとに異なります（給付には条件あり）', target: '雇用保険の被保険者・被保険者だった人など' },
+  '語学': { provider: '文化庁ほか', fee: '講座・検定ごとに異なります', target: '日本語学習者・外国語学習者' },
+  '資格・専門技能': { provider: '厚生労働省・都道府県職業能力開発協会など', fee: '受検手数料は職種・等級ごとに異なります（公式ページで確認）', target: '技能の習得レベルを証明したい人' },
+  '生活・教養': { provider: '金融庁ほか', fee: '資料の閲覧は無料（講座は提供元ごとに異なります）', target: '一般の学習者' },
+  '国家資格': { provider: '厚生労働省・都道府県職業能力開発協会など', fee: '受検手数料は職種・等級ごとに異なります（公式ページで確認）', target: '技能の習得レベルを証明したい人' },
+  '民間資格': { provider: '各実施団体', fee: '検定ごとに異なります（実施団体の公式案内で確認）', target: '受検希望者' },
+  'IT資格': { provider: 'IPA（情報処理推進機構）', fee: 'ITパスポートなど3区分は7,500円（他区分は公式ページで確認）', target: 'IT人材・学生など' },
+  '会計資格': { provider: '日本商工会議所・各地商工会議所', fee: '受験料は級ごとに異なります（公式ページで確認）', target: '経理・会計を学ぶ人' },
+  '語学資格': { provider: '日本英語検定協会', fee: '検定料は級・方式ごとに異なります（公式ページで確認）', target: '英語学習者' },
+  '公共職業訓練': { provider: '厚生労働省・都道府県・高齢・障害・求職者雇用支援機構', fee: '受講料は原則無料（テキスト代は自己負担）', target: '主に雇用保険を受給している求職者' },
+  '求職者支援訓練': { provider: '厚生労働省・認定を受けた民間教育訓練機関', fee: '受講料は無料（要件あり。生活支援の給付金にも条件あり）', target: '主に雇用保険を受給できない求職者' },
+  'リスキリング講座': { provider: '経済産業省（認定講座の実施機関）', fee: '講座ごとに異なります（給付対象の講座あり）', target: '専門性を身につけたい社会人' },
+};
+
 function infoCard(title: string, info: InfoCard): HTMLElement {
   const card = el('article', 'card');
   const link = el('a', 'button secondary', '公式ページを開く');
   link.href = info.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+  const meta = CARD_META[title];
   card.append(
     el('h3', '', title),
     el('p', '', `概要：${info.overview}`),
     el('p', '', `確認した内容：${info.confirmed}`),
-    el('p', 'meta', `出典：${info.sourceName}（${info.url}）／確認日：2026-12-20／確認状態：公式情報で確認`),
+    ...(meta ? [
+      el('p', '', `提供元：${meta.provider}`),
+      el('p', '', `料金：${meta.fee}`),
+      el('p', '', `対象者：${meta.target}`),
+    ] : []),
+    el('p', '', '利用条件：公式ページの条件に従ってください。本サイトは教材本体を転載せず、公式ページへの案内にとどめます。'),
+    el('p', 'meta', `出典：${info.sourceName}（${info.url}）／更新・確認日：2026-12-20／確認状態：公式情報で確認`),
     link,
   );
   return card;
@@ -307,7 +334,57 @@ function renderRoadmap(): void {
     draw();
     form.reset();
   });
-  page.append(summary, exportButton, card, form);
+  const logKey = 'japan-learning-os:study-log';
+  interface StudyLog { date: string; minutes: number }
+  const loadLogs = (): StudyLog[] => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(logKey) ?? '[]') as StudyLog[];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x?.date === 'string' && Number.isFinite(x?.minutes)) : [];
+    } catch { return []; }
+  };
+  let logs = loadLogs();
+  const logCard = el('div', 'card');
+  const drawLogs = () => {
+    logCard.replaceChildren(el('h2', '', '学習記録（このブラウザ内のみ・非公開）'));
+    const today = new Date();
+    const dayKey = (d: Date) => d.toLocaleDateString('sv-SE');
+    const weekAgo = new Date(today); weekAgo.setDate(weekAgo.getDate() - 6);
+    const weekTotal = logs.filter((x) => x.date >= dayKey(weekAgo) && x.date <= dayKey(today)).reduce((sum, x) => sum + x.minutes, 0);
+    const todayTotal = logs.filter((x) => x.date === dayKey(today)).reduce((sum, x) => sum + x.minutes, 0);
+    logCard.append(el('p', 'meta', `今日の学習時間：${todayTotal.toLocaleString()}分／直近7日間の合計：${weekTotal.toLocaleString()}分／記録${logs.length}件。学習記録は同意なしに公開されません。`));
+    if (!logs.length) logCard.append(el('p', '', '学習記録はまだありません。'));
+    for (const log of [...logs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 14)) {
+      const row = el('div', 'row task-row');
+      const del = el('button', 'button secondary', '削除');
+      del.type = 'button';
+      del.addEventListener('click', () => {
+        logs = logs.filter((x) => x !== log);
+        localStorage.setItem(logKey, JSON.stringify(logs));
+        drawLogs();
+      });
+      row.append(el('span', '', `${log.date}：${log.minutes.toLocaleString()}分`), del);
+      logCard.append(row);
+    }
+    const logForm = el('form', 'form');
+    const logMinutes = el('input', 'input');
+    logMinutes.type = 'number'; logMinutes.min = '1'; logMinutes.required = true;
+    logMinutes.placeholder = '今日の学習時間（分）';
+    logMinutes.setAttribute('aria-label', '今日の学習時間（分）');
+    const logAdd = el('button', 'button', '今日の学習を記録する');
+    logAdd.type = 'submit';
+    logForm.append(logMinutes, logAdd);
+    logForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const value = Number(logMinutes.value);
+      if (!Number.isFinite(value) || value <= 0) return;
+      logs.unshift({ date: dayKey(new Date()), minutes: value });
+      localStorage.setItem(logKey, JSON.stringify(logs));
+      drawLogs();
+    });
+    logCard.append(logForm);
+  };
+  drawLogs();
+  page.append(summary, exportButton, card, form, logCard);
   root.replaceChildren(page);
 }
 
@@ -503,13 +580,21 @@ async function renderData(): Promise<void> {
       a.href = url; a.download = `japan-learning-os-${ind.code}.csv`; a.click();
       URL.revokeObjectURL(url);
     };
+    const allLatest = data.prefectures.map((pref, i) => {
+      let value: number | null = null;
+      (ind.rows[i] ?? []).forEach((v) => { if (v !== null) value = v; });
+      return { pref, value };
+    });
+    const rankOf = (value: number | null): string => value === null
+      ? 'データなし'
+      : `${allLatest.filter((r) => r.value !== null && r.value > value).length + 1}位`;
     const table = el('table', 'data-table');
     const head = el('tr', '');
-    ['都道府県', `最新値（${ind.unit}）`, '対象年'].forEach((h) => head.append(el('th', '', h)));
+    ['都道府県', `最新値（${ind.unit}）`, '対象年', '全国順位（値の大きい順）'].forEach((h) => head.append(el('th', '', h)));
     table.append(head);
     for (const r of latest) {
       const tr = el('tr', '');
-      tr.append(el('td', '', r.pref), el('td', '', fmt(r.value)), el('td', '', r.year === null ? 'データなし' : `${r.year}年`));
+      tr.append(el('td', '', r.pref), el('td', '', fmt(r.value)), el('td', '', r.year === null ? 'データなし' : `${r.year}年`), el('td', '', rankOf(r.value)));
       table.append(tr);
     }
     latestWrap.replaceChildren(table);
